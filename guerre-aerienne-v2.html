@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Guerre aérienne · Montréal Multijoueur</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+        }
+
+        #canvas-jeu {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Interface ATH principale */
+        #ath {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            color: #00ff00;
+            text-shadow: 0 0 3px #00ff00;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .cadran {
+            position: absolute;
+            background: rgba(0, 20, 0, 0.4);
+            border: 1px solid #00ff00;
+            padding: 10px;
+            border-radius: 4px;
+        }
+
+        #instruments-gauche { top: 20px; left: 20px; }
+        #instruments-droite { top: 20px; left: 220px; }
+        #statut-combat { bottom: 20px; left: 20px; }
+        
+        /* Conteneur Radar de Bord */
+        #radar-container {
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 160px;
+            height: 160px;
+            border-radius: 50%;
+            border: 2px solid #00ff00;
+            background: radial-gradient(circle, rgba(0,40,0,0.6) 0%, rgba(0,10,0,0.8) 100%);
+            position: absolute;
+        }
+        #radar-balayage {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: linear-gradient(90deg, rgba(0,255,0,0.15) 0%, transparent 50%);
+            animation: radar-rot 4s linear infinite;
+        }
+        @keyframes radar-rot {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .radar-blip {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background-color: #ff0000;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 6px #ff0000;
+        }
+
+        /* Conteneur Minimap */
+        #minimap-container {
+            top: 20px;
+            right: 20px;
+            width: 200px;
+            height: 200px;
+            border: 2px solid #00ff00;
+            background: rgba(0, 15, 0, 0.7);
+            position: absolute;
+        }
+        #minimap-canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Menus */
+        .ecran-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 10, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #00ff00;
+            text-align: center;
+            z-index: 10;
+        }
+
+        .btn {
+            background: #003300;
+            color: #00ff00;
+            border: 2px solid #00ff00;
+            padding: 12px 24px;
+            font-size: 18px;
+            font-family: inherit;
+            cursor: pointer;
+            margin: 10px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .btn:hover { background: #00ff00; color: #000; }
+        .cache { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <canvas id="canvas-jeu"></canvas>
+
+    <div id="ath" class="cache">
+        <div id="instruments-gauche" class="cadran">
+            <div>Vitesse: <span id="val-vitesse">0</span> km/h</div>
+            <div>Mach: <span id="val-mach">0.00</span></div>
+            <div>Altitude: <span id="val-altitude">0</span> m</div>
+            <div>Cap: <span id="val-cap">000</span>°</div>
+        </div>
+
+        <div id="instruments-droite" class="cadran">
+            <div>Gaz: <span id="val-gaz">0</span> %</div>
+            <div>Facteur G: <span id="val-g">1.0</span> g</div>
+            <div>Missiles: <span id="val-missiles">2</span></div>
+            <div>Obus: <span id="val-obus">500</span></div>
+        </div>
+
+        <div id="statut-combat" class="cadran">
+            <div>Score: <span id="val-score">0</span></div>
+            <div>Joueurs en ligne: <span id="val-joueurs">1</span></div>
+            <div style="color:#ff3333;">Structure Coque</div>
+            <div style="width: 150px; height: 10px; border: 1px solid #00ff00; margin-top:4px;">
+                <div id="barre-vie" style="width: 100%; height: 100%; background: #00ff00;"></div>
+            </div>
+        </div>
+
+        <!-- RADAR DE BORD -->
+        <div id="radar-container">
+            <div id="radar-balayage"></div>
+            <div id="radar-blips-cadre" style="position:absolute; width:100%; height:100%; top:0; left:0;"></div>
+            <div style="position:absolute; top:50%; left:50%; width:4px; height:4px; background:#00ff00; border-radius:50%; transform:translate(-50%,-50%);"></div>
+        </div>
+
+        <!-- MINIMAP -->
+        <div id="minimap-container">
+            <canvas id="minimap-canvas" width="200" height="200"></canvas>
+        </div>
+    </div>
+
+    <div id="menu-accueil" class="ecran-overlay">
+        <h1>GUERRE AÉRIENNE : MONTRÉAL</h1>
+        <p>Combat tactique au-dessus du fleuve Saint-Laurent et du Mont-Royal</p>
+        <div style="margin: 20px; text-align: left; max-width: 500px; background: rgba(0,30,0,0.5); padding: 15px; border: 1px dashed #00ff00;">
+            <strong>Commandes :</strong><br>
+            ↑ ↓ : Tangage (Pitch)<br>
+            A D : Roulis (Roll)<br>
+            Q E : Lacet (Yaw)<br>
+            W S : Gestion des Gaz<br>
+            Espace : Canon Mitrailleur<br>
+            M : Tirer un Missile<br>
+            Échap : Pause
+        </div>
+        <div>
+            <button class="btn" onclick="commencerJeu('F15')">F-15 Eagle (OTAN)</button>
+            <button class="btn" onclick="commencerJeu('SU27')">Su-27 Flanker (URSS)</button>
+        </div>
+    </div>
+
+    <div id="menu-pause" class="ecran-overlay cache">
+        <h2>PAUSE</h2>
+        <p>Appuyez sur Échap pour reprendre le vol</p>
+        <button class="btn" onclick="basculerPause()">Reprendre</button>
+    </div>
+
+    <div id="menu-mort" class="ecran-overlay cache">
+        <h2 style="color: #ff0000;">VOTRE APPAREIL A ÉTÉ ABATTU</h2>
+        <p>Score final : <span id="score-final">0</span></p>
+        <button class="btn" onclick="recommencer()">Retourner au combat</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas-jeu');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimap-canvas');
+        const minimapCtx = minimapCanvas.getContext('2d');
+
+        let ws;
+        let monId = null;
+        let joueursEnLigne = 1;
+        let jeuActif = false;
+        let enPause = false;
+
+        const TAILLE_MONDE = 20000;
+        
+        let avion = {
+            type: 'F15',
+            x: TAILLE_MONDE / 2,
+            y: 1500,
+            z: TAILLE_MONDE / 2,
+            vitesse: 300,
+            gaz: 50,
+            cap: 0,
+            tangage: 0,
+            roulis: 0,
+            vie: 100,
+            score: 0,
+            missiles: 4,
+            obus: 500
+        };
+
+        let ennemis = new Map();
+
+        const touches = {};
+        window.addEventListener('keydown', e => { 
+            touches[e.key] = true; 
+            if(e.key === 'Escape') basculerPause();
+            if(e.key === 'm' || e.key === 'M') tirerMissile();
+        });
+        window.addEventListener('keyup', e => { touches[e.key] = false; });
+
+        window.addEventListener('resize', redimensionner);
+        function redimensionner() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        redimensionner();
+
+        function initReseau() {
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${proto}//${location.host || 'localhost:8080'}`);
+
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+                if (msg.t === 'hello') {
+                    monId = msg.id;
+                } else if (msg.t === 'count') {
+                    joueursEnLigne = msg.n;
+                    document.getElementById('val-joueurs').innerText = joueursEnLigne;
+                } else if (msg.t === 'bye') {
+                    ennemis.delete(msg.id);
+                } else if (msg.t === 'pos' && msg.id !== monId) {
+                    ennemis.set(msg.id, msg);
+                } else if (msg.t === 'hit' && msg.to === monId) {
+                    recevoirDegats(25);
+                }
+            };
+        }
+
+        function envoyerPosition() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    t: 'pos',
+                    x: avion.x,
+                    y: avion.y,
+                    z: avion.z,
+                    cap: avion.cap,
+                    type: avion.type,
+                    vie: avion.vie
+                }));
+            }
+        }
+
+        function commencerJeu(typeAvion) {
+            avion.type = typeAvion;
+            avion.vie = 100;
+            avion.score = 0;
+            avion.x = TAILLE_MONDE / 2 + (Math.random() * 2000 - 1000);
+            avion.z = TAILLE_MONDE / 2 + (Math.random() * 2000 - 1000);
+
+            document.getElementById('menu-accueil').classList.add('cache');
+            document.getElementById('menu-mort').classList.add('cache');
+            document.getElementById('ath').classList.remove('cache');
+
+            initReseau();
+            jeuActif = true;
+            enPause = false;
+
+            requestAnimationFrame(bouclePrincipale);
+        }
+
+        function basculerPause() {
+            if (!jeuActif) return;
+            enPause = !enPause;
+            if (enPause) {
+                document.getElementById('menu-pause').classList.remove('cache');
+            } else {
+                document.getElementById('menu-pause').classList.add('cache');
+                requestAnimationFrame(bouclePrincipale);
+            }
+        }
+
+        function recevoirDegats(montant) {
+            avion.vie -= montant;
+            if (avion.vie <= 0) {
+                avion.vie = 0;
+                jeuActif = false;
+                document.getElementById('score-final').innerText = avion.score;
+                document.getElementById('menu-mort').classList.remove('cache');
+                document.getElementById('ath').classList.add('cache');
+            }
+        }
+
+        function tirerMissile() {
+            if (avion.missiles > 0) {
+                avion.missiles--;
+                ennemis.forEach((ennemi, id) => {
+                    let dx = ennemi.x - avion.x;
+                    let dz = ennemi.z - avion.z;
+                    let distance = Math.sqrt(dx*dx + dz*dz);
+                    if (distance < 4000) {
+                        if (ws && ws.readyState === WebSocket.OPEN) {
+                            ws.send(JSON.stringify({ t: 'hit', to: id }));
+                            avion.score += 100;
+                        }
+                    }
+                });
+            }
+        }
+
+        function mettreAjourPhysique() {
+            if (touches['w'] || touches['W']) avion.gaz = Math.min(100, avion.gaz + 1);
+            if (touches['s'] || touches['S']) avion.gaz = Math.max(10, avion.gaz - 1);
+
+            let vitesseCible = avion.gaz * 12;
+            avion.vitesse += (vitesseCible - avion.vitesse) * 0.05;
+
+            if (touches['ArrowUp']) avion.tangage = Math.min(45, avion.tangage + 1);
+            else if (touches['ArrowDown']) avion.tangage = Math.max(-45, avion.tangage - 1);
+            else avion.tangage *= 0.95;
+
+            if (touches['a'] || touches['A']) avion.cap = (avion.cap - 2 + 360) % 360;
+            if (touches['d'] || touches['D']) avion.cap = (avion.cap + 2) % 360;
+
+            let radCap = (avion.cap * Math.PI) / 180;
+            let radPitch = (avion.tangage * Math.PI) / 180;
+
+            let vitesseMetresParSeconde = (avion.vitesse * 1000) / 3600 / 60;
+
+            avion.x += Math.sin(radCap) * vitesseMetresParSeconde * Math.cos(radPitch);
+            avion.z += Math.cos(radCap) * vitesseMetresParSeconde * Math.cos(radPitch);
+            avion.y += Math.sin(radPitch) * vitesseMetresParSeconde;
+
+            if (avion.x < 0) avion.x = TAILLE_MONDE;
+            if (avion.x > TAILLE_MONDE) avion.x = 0;
+            if (avion.z < 0) avion.z = TAILLE_MONDE;
+            if (avion.z > TAILLE_MONDE) avion.z = 0;
+            if (avion.y < 50) avion.y = 50;
+
+            if (touches[' ']) {
+                if (avion.obus > 0) avion.obus--;
+            }
+        }
+
+        function actualiserATH() {
+            document.getElementById('val-vitesse').innerText = Math.round(avion.vitesse);
+            document.getElementById('val-mach').innerText = (avion.vitesse / 1225).toFixed(2);
+            document.getElementById('val-altitude').innerText = Math.round(avion.y);
+            document.getElementById('val-cap').innerText = String(Math.round(avion.cap)).padStart(3, '0');
+            document.getElementById('val-gaz').innerText = avion.gaz;
+            document.getElementById('val-missiles').innerText = avion.missiles;
+            document.getElementById('val-obus').innerText = avion.obus;
+            document.getElementById('val-score').innerText = avion.score;
+            document.getElementById('barre-vie').style.width = avion.vie + '%';
+        }
+
+        function rafraichirRadarEtMinimap() {
+            const cadreBlips = document.getElementById('radar-blips-cadre');
+            cadreBlips.innerHTML = '';
+            minimapCtx.clearRect(0, 0, 200, 200);
+
+            minimapCtx.fillStyle = '#002244';
+            minimapCtx.beginPath();
+            minimapCtx.moveTo(0, 140);
+            minimapCtx.bezierCurveTo(70, 130, 120, 80, 200, 40);
+            minimapCtx.lineTo(200, 90);
+            minimapCtx.bezierCurveTo(120, 130, 70, 180, 0, 200);
+            minimapCtx.closePath();
+            minimapCtx.fill();
+
+            minimapCtx.fillStyle = '#003300';
+            minimapCtx.beginPath();
+            minimapCtx.arc(90, 110, 15, 0, Math.PI * 2);
+            minimapCtx.fill();
+
+            let mmX = (avion.x / TAILLE_MONDE) * 200;
+            let mmZ = (avion.z / TAILLE_MONDE) * 200;
+
+            minimapCtx.save();
+            minimapCtx.translate(mmX, mmZ);
+            minimapCtx.rotate((avion.cap * Math.PI) / 180);
+            minimapCtx.fillStyle = '#00ff00';
+            minimapCtx.beginPath();
+            minimapCtx.moveTo(0, -6);
+            minimapCtx.lineTo(4, 4);
+            minimapCtx.lineTo(-4, 4);
+            minimapCtx.closePath();
+            minimapCtx.fill();
+            minimapCtx.restore();
+
+            ennemis.forEach((ennemi) => {
+                let eMmX = (ennemi.x / TAILLE_MONDE) * 200;
+                let eMmZ = (ennemi.z / TAILLE_MONDE) * 200;
+                minimapCtx.fillStyle = '#ff0000';
+                minimapCtx.beginPath();
+                minimapCtx.arc(eMmX, eMmZ, 3, 0, Math.PI * 2);
+                minimapCtx.fill();
+
+                let dx = ennemi.x - avion.x;
+                let dz = ennemi.z - avion.z;
+
+                let angleAvion = (avion.cap * Math.PI) / 180;
+                let rx = dx * Math.cos(angleAvion) - dz * Math.sin(angleAvion);
+                let rz = dx * Math.sin(angleAvion) + dz * Math.cos(angleAvion);
+
+                const PORTEE_RADAR = 6000;
+                if (Math.sqrt(dx*dx + dz*dz) < PORTEE_RADAR) {
+                    let pX = 80 + (rx / PORTEE_RADAR) * 75;
+                    let pY = 80 - (rz / PORTEE_RADAR) * 75;
+
+                    let blip = document.createElement('div');
+                    blip.className = 'radar-blip';
+                    blip.style.left = pX + 'px';
+                    blip.style.top = pY + 'px';
+
+                    let diffAltitude = ennemi.y - avion.y;
+                    if(diffAltitude > 200) blip.style.border = '1px solid #fff';
+                    if(diffAltitude < -200) blip.style.backgroundColor = '#aa0000';
+
+                    cadreBlips.appendChild(blip);
+                }
+            });
+        }
+
+        function renduScene() {
+            ctx.fillStyle = '#000800';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = '#004400';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height / 2 + (avion.tangage * 5));
+            ctx.lineTo(canvas.width, canvas.height / 2 + (avion.tangage * 5));
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(0, 255, 0, 0.1)';
+            ctx.beginPath();
+            for (let i = 0; i < canvas.width; i += 80) {
+                ctx.moveTo(i, canvas.height / 2);
+                ctx.lineTo(i + (i - canvas.width/2) * 2, canvas.height);
+            }
+            ctx.stroke();
+        }
+
+        let dernierTempsEnvoi = 0;
+        function bouclePrincipale(timestamp) {
+            if (!jeuActif || enPause) return;
+
+            mettreAjourPhysique();
+            renduScene();
+            actualiserATH();
+            rafraichirRadarEtMinimap();
+
+            if (timestamp - dernierTempsEnvoi > 50) {
+                envoyerPosition();
+                dernierTempsEnvoi = timestamp;
+            }
+
+            requestAnimationFrame(bouclePrincipale);
+        }
+
+        function recommencer() {
+            commencerJeu(avion.type);
+        }
+    </script>
+</body>
+</html>
