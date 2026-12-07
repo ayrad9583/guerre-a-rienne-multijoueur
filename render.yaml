@@ -1,7 +1,0 @@
-services:
-  - type: web
-    name: guerre-aerienne
-    runtime: node
-    plan: free
-    buildCommand: npm install
-    startCommand: node serveur.js
