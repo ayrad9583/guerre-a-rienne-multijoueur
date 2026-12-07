@@ -1,9 +1,0 @@
-{
-  "name": "guerre-aerienne-multijoueur",
-  "version": "1.0.0",
-  "private": true,
-  "main": "serveur.js",
-  "scripts": { "start": "node serveur.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "ws": "^8.18.0" }
-}
